@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alice</title>
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="data:,">
+</head>
+<body data-state="asleep">
+<canvas id="orb" aria-hidden="true"></canvas>
+<header>
+  <p id="status" role="status">Asleep</p>
+  <div class="btns">
+    <button id="open-persona" class="quiet" type="button">Persona</button>
+    <button id="open-notes" class="quiet" type="button">What she knows</button>
+  </div>
+</header>
+<main>
+  <section id="intro">
+    <h1 id="hello">Say hello to Alice.</h1>
+    <p id="tagline">She lives inside your laptop. Talk to her, and interrupt whenever you like. Your voice never leaves this computer; only the things she looks up for you do.</p>
+    <button id="wake" class="big" type="button">Wake her up</button>
+    <ul id="loading" hidden>
+      <li data-part="ears"><span>Ears</span><progress max="1" value="0" aria-label="Ears loading"></progress></li>
+      <li data-part="brain"><span>Brain</span><progress max="1" value="0" aria-label="Brain loading"></progress></li>
+      <li data-part="voice"><span>Voice</span><progress max="1" value="0" aria-label="Voice loading"></progress></li>
+    </ul>
+    <p id="problem" role="alert"></p>
+  </section>
+  <section id="talk" hidden>
+    <p id="you"></p>
+    <p id="bot" aria-hidden="true"></p>
+  </section>
+</main>
+<footer>
+  <form id="type" hidden>
+    <button id="mic" class="quiet" type="button" aria-pressed="false">Mute mic</button>
+    <button id="length" class="quiet" type="button" aria-pressed="false" title="How much she says in one go">Normal replies</button>
+    <label for="line" class="sr">Type a message</label>
+    <input id="line" autocomplete="off" placeholder="Or type here">
+    <span id="speed"></span>
+  </form>
+</footer>
+<div id="log" class="sr" role="log" aria-label="Conversation"></div>
+<dialog id="notes" aria-labelledby="notes-title">
+  <form method="dialog">
+    <h2 id="notes-title">What she knows</h2>
+    <label for="notes-text" id="notes-help">Write anything: facts about you, a menu, your shop's timings, an inside joke. She will use these when they fit.</label>
+    <textarea id="notes-text" maxlength="3000" rows="9" placeholder="My dog is called Biscuit and he is afraid of the mixer."></textarea>
+    <div class="row"><button value="cancel" class="quiet">Cancel</button><button id="save-notes" value="save" class="solid">Save</button></div>
+  </form>
+</dialog>
+<dialog id="persona" class="wide" aria-labelledby="persona-title">
+  <form method="dialog" id="persona-form">
+    <h2 id="persona-title">Persona</h2>
+    <p class="help">A persona is a small card: a few settings at the top, then plain prose under headings. Edit it here, pick another from the folder, or import a character card (<span class="nowrap">.md, .json</span> or a card .png). Apply starts a fresh conversation as that character.</p>
+    <div class="cols">
+      <label>From the personas folder<select id="persona-file"></select></label>
+      <button id="persona-import-btn" class="quiet" type="button">Import a card…</button>
+      <input id="persona-import" type="file" accept=".md,.txt,.json,.png,text/markdown,application/json,image/png" hidden>
+    </div>
+    <label for="persona-text" class="sr">Card text</label>
+    <textarea id="persona-text" rows="16" spellcheck="false"></textarea>
+    <p id="persona-check" class="check" role="status" aria-live="polite"></p>
+    <div class="row spread">
+      <div class="cols tight">
+        <label>Save a copy as<input id="persona-filename" placeholder="my-alice" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,40}" autocomplete="off"></label>
+        <button id="persona-save" class="quiet" type="button">Save to folder</button>
+        <button id="persona-export" class="quiet" type="button">Download</button>
+      </div>
+      <div class="row"><button value="cancel" class="quiet">Cancel</button><button id="persona-apply" value="apply" class="solid">Apply</button></div>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
