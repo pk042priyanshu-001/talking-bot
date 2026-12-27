@@ -16,7 +16,7 @@ const keepCache = { name: 'keep-kv-cache-after-interrupt', setup(b) { b.onLoad({
   return { contents: s.replace(needle, ''), loader: 'js' }; }); } };
 await build({
   plugins: [keepCache],
-  entryPoints: { app: 'src/app.js', 'llm.worker': 'src/llm.worker.js', 'stt.worker': 'src/stt.worker.js', 'tts.worker': 'src/tts.worker.js' },
+  entryPoints: { app: 'src/app.js', 'llm.worker': 'src/llm.worker.js', 'stt.worker': 'src/stt.worker.js', 'tts.worker': 'src/tts.worker.js', 'embed.worker': 'src/embed.worker.js' },
   bundle: true, format: 'esm', platform: 'browser', target: 'chrome120', outdir: 'public/js', minify: true, logLevel: 'error',
   conditions: ['browser'], loader: { '.md': 'text' },   // personas/alice.md is bundled as the built-in card
 });

@@ -1,14 +1,14 @@
 // Typed turns against the running app, printing first-token latency per turn (tool turns and an interruption included). Usage: node test/latency.mjs <chrome profile dir>
 import puppeteer from 'puppeteer-core';
-const BASE = process.env.URL || 'http://localhost:5178';
+const BASE = process.env.URL || 'http://localhost:5178', QUERY = process.env.QUERY ? '?' + process.env.QUERY : '';   // QUERY=brain=llama8b&ctx=8192
 const [profile] = process.argv.slice(2);
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, userDataDir: profile, protocolTimeout: 240000, args: ['--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 const p = await b.newPage(); p.on('pageerror', (e) => console.log('pageerror', e.message));
 await p.evaluateOnNewDocument(() => { navigator.mediaDevices.getUserMedia = async () => { throw new Error('no mic'); }; });
-await p.goto(BASE); await p.evaluate(() => { localStorage.notes = 'My dog is called Biscuit.'; localStorage.visits = 5; localStorage.talk = 'normal'; }); await p.goto(BASE); await p.click('#wake');
+await p.goto(BASE + QUERY); await p.evaluate(() => { localStorage.notes = 'My dog is called Biscuit.'; localStorage.visits = 5; localStorage.talk = 'normal'; }); await p.goto(BASE + QUERY); await p.click('#wake');
 const ev = () => p.evaluate(() => window.bot.events);
 let mark = 0; const until = async (type, ms = 60000) => { const end = Date.now() + ms; for (;;) { const e = await ev(); const i = e.findIndex((x, k) => k >= mark && x.type === type); if (i >= 0) { mark = i + 1; return e[i]; } if (Date.now() > end) throw new Error('timed out waiting for ' + type); await new Promise((r) => setTimeout(r, 50)); } };
-await until('primed', 120000); await new Promise((r) => setTimeout(r, 1500));
+await until('primed', 300000); console.log('brain', JSON.stringify((await ev()).find((e) => e.type === 'brain'))); await new Promise((r) => setTimeout(r, 1500));
 const type = (s) => p.evaluate((s) => { document.querySelector('#line').value = s; document.querySelector('#type').requestSubmit(); }, s);
 async function turn(s, interruptAfterMs) {
   const m0 = (await ev()).length; await type(s);

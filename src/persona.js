@@ -2,6 +2,8 @@
 // a front matter block for the settings, then headed sections of plain prose. This file reads, checks,
 // writes and imports those cards. SillyTavern character cards (JSON, or PNG with the card inside) import too.
 
+import { parseLore } from './lore.js';
+
 export const VOICES = {
   af_heart: 'Heart, American woman (warm)', af_bella: 'Bella, American woman (bright)', af_nicole: 'Nicole, American woman (soft)', af_sky: 'Sky, American woman (light)',
   bf_alice: 'Alice, British woman', bf_emma: 'Emma, British woman', bf_isabella: 'Isabella, British woman',
@@ -20,6 +22,7 @@ const SECTIONS = {
   closeness: /^(?:closeness|warmth|over time|familiarity)$/i,
   examples: /^(?:examples?|example lines|sample lines|lines|dialogue)$/i,
   greetings: /^(?:greetings?|hello|openers|wake-?up lines)$/i,
+  lore: /^(?:lore ?book|lore|world|world info|background facts)$/i,
 };
 export const REACTIONS = ['hurt', 'rival', 'leaving', 'interrupted', 'silence'];
 export const CLOSENESS = ['new', 'familiar', 'close'];
@@ -55,9 +58,9 @@ export function parseCard(text) {
   const colors = (meta.colors || meta.colours || '').split(/[,\s]+/).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
   const speed = parseFloat(meta.speed);
   const card = {
-    name: (meta.name || '').slice(0, 40), pronouns: meta.pronouns?.toLowerCase().replace(/\s/g, '') || DEFAULTS.pronouns, voice: meta.voice || DEFAULTS.voice,
+    name: (meta.name || '').slice(0, 40), portrait: /^[\w.-]+\.(?:png|jpe?g|webp|gif)$/i.test(meta.portrait || '') ? meta.portrait : '', pronouns: meta.pronouns?.toLowerCase().replace(/\s/g, '') || DEFAULTS.pronouns, voice: meta.voice || DEFAULTS.voice,
     speed: Number.isFinite(speed) ? speed : DEFAULTS.speed, colors: colors.length === 3 ? colors : DEFAULTS.colors, tagline: meta.tagline || '', tags: meta.tags || '',
-    personality: sections.personality || '', rules: sections.rules || '', style: sections.style || '', examples: sections.examples || '',
+    personality: sections.personality || '', rules: sections.rules || '', style: sections.style || '', examples: sections.examples || '', loreText: sections.lore || '', lore: parseLore(sections.lore || ''),
     reactions: Object.fromEntries(Object.entries(reactions).map(([k, v]) => [k, v.join(' ')])), closeness: Object.fromEntries(Object.entries(closeness).map(([k, v]) => [k, v.join(' ')])), greetings,
     extras: Object.entries(sections).filter(([k]) => k.startsWith('extra:')).map(([k, v]) => [k.slice(6), v]),
     strayReactions, raw: text,
@@ -99,7 +102,7 @@ export function settle(card) {
 
 export function toMarkdown(card) {
   const list = (obj, keys) => keys.flatMap((k) => (obj[k] ? [].concat(obj[k]).map((v) => `- ${k === 'default' ? '' : k + ': '}${v}`) : [])).join('\n');
-  const parts = [`---\nname: ${card.name}\npronouns: ${card.pronouns}\nvoice: ${card.voice}\nspeed: ${card.speed}\ncolors: ${card.colors.join(', ')}${card.tagline ? `\ntagline: ${card.tagline}` : ''}${card.tags ? `\ntags: ${card.tags}` : ''}\n---`];
+  const parts = [`---\nname: ${card.name}\npronouns: ${card.pronouns}\nvoice: ${card.voice}\nspeed: ${card.speed}\ncolors: ${card.colors.join(', ')}${card.tagline ? `\ntagline: ${card.tagline}` : ''}${card.tags ? `\ntags: ${card.tags}` : ''}${card.portrait ? `\nportrait: ${card.portrait}` : ''}\n---`];
   if (card.personality) parts.push(`# Personality\n${card.personality}`);
   for (const [h, t] of card.extras || []) parts.push(`# ${h}\n${t}`);
   if (card.rules) parts.push(`# Rules\n${card.rules}`);
@@ -108,6 +111,7 @@ export function toMarkdown(card) {
   const c = list(card.closeness || {}, CLOSENESS); if (c) parts.push(`# Closeness\n${c}`);
   if (card.examples) parts.push(`# Examples\n${card.examples}`);
   const g = list(card.greetings || {}, GREETINGS); if (g) parts.push(`# Greetings\n${g}`);
+  if (card.loreText) parts.push(`# Lorebook\n${card.loreText}`);
   return parts.join('\n\n') + '\n';
 }
 
@@ -127,7 +131,7 @@ export function fromCharacterCard(json) {
   return settle({
     name, pronouns, voice: pronouns === 'he/him' ? 'am_michael' : 'af_heart', speed: DEFAULTS.speed, colors: DEFAULTS.colors, tagline: '', tags: Array.isArray(d.tags) ? d.tags.join(', ') : '',
     personality: [description, personality && `Personality: ${personality}`, scenario && `Scenario: ${scenario}`].filter(Boolean).join('\n\n'),
-    rules, style: '', examples, reactions: {}, closeness: {}, greetings, extras: [], strayReactions: [], raw: '',
+    rules, style: '', examples, reactions: {}, closeness: {}, greetings, extras: [], strayReactions: [], raw: '', loreText: '', lore: [], portrait: '',
   });
 }
 // The JSON hides in a PNG text chunk: "ccv3" (v3) or "chara" (v1/v2), base64.

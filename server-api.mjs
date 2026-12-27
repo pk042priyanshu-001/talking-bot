@@ -74,7 +74,7 @@ export async function open(url) {
   return { opened: url };
 }
 // ---------- persona cards on disk: ./personas/*.md
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const PERSONAS = join(dirname(fileURLToPath(import.meta.url)), 'personas');
@@ -89,10 +89,15 @@ export async function savePersona(file, text) {
   if (!text?.trim() || text.length > 20000) throw new Error('The card is empty or too long to save');
   await writeFile(join(PERSONAS, `${file}.md`), text.replace(/\r\n?/g, '\n'), 'utf8'); return { saved: file };
 }
+export async function deletePersona(file) {
+  if (!FILE_OK.test(file) || file === 'alice') throw new Error('Cannot delete that card');
+  await unlink(join(PERSONAS, `${file}.md`)); return { deleted: file };
+}
 export async function api(pathname, params, req = {}) {
   const q = (params.get('q') || '').trim().slice(0, 300);
   if (pathname === '/api/personas') return { status: 200, body: await personas() };
   if (pathname === '/api/persona' && req.method === 'PUT') return { status: 200, body: await savePersona(q, req.body) };
+  if (pathname === '/api/persona' && req.method === 'DELETE') return { status: 200, body: await deletePersona(q) };
   if (!q && pathname !== '/api/news') return { status: 400, body: { error: 'q is required' } };
   if (pathname === '/api/search') return { status: 200, body: await search(q) };
   if (pathname === '/api/weather') return { status: 200, body: await weather(q) };

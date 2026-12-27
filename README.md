@@ -7,7 +7,9 @@ Open Terminal and run:
 
 Press **Wake her up**, allow the microphone, and talk. Interrupt her whenever you like. `Ctrl+C` in Terminal stops her.
 
-Everything runs on this Mac inside Chrome: Whisper hears, Llama 3.2 3B thinks, Kokoro speaks. No keys, no cost. Your voice never leaves the machine; only her lookups do.
+Everything runs on this Mac inside Chrome: Whisper hears, Llama 3.2 3B (or 3.1 8B) thinks, Kokoro speaks, MiniLM remembers. No keys, no cost, no account. Your voice and your chats never leave the machine; only her web lookups do.
+
+The start page is a gallery of characters. Pick one and wake her, or tick **Group chat** and pick two or three to share the room.
 
 ## What she can do
 
@@ -41,6 +43,7 @@ voice: af_heart            # a Kokoro voice, see the list below
 speed: 1.08                # 0.6 to 1.6
 colors: #3d7dff, #5cf0ff, #1a2fd9   # the orb: base, glow, deep
 tagline: Shown on the start page (optional)
+portrait: alice.png       # optional picture in personas/, shown in the gallery
 ---
 
 # Personality
@@ -67,6 +70,9 @@ Hard rules that beat everything else.
 # Examples
 "What they say" -> "What she says"
 
+# Lorebook
+- keyword, other keyword: background she gets only when a keyword comes up in the chat
+
 # Greetings
 - first: the very first time
 - away: after three days or more
@@ -83,11 +89,25 @@ Voices: `af_heart` (default), `af_bella`, `af_nicole`, `af_sky`, `bf_alice`, `bf
 
 What stays in code (`src/prompt.js`): the rules every character needs to work as a voice in a laptop: speak-only output, give correct answers first, how to read the `[bracketed notes]`, the toolbox, reply length.
 
+## Chats, memory and company
+
+The things a character site gives you, kept on this computer (Chrome's IndexedDB, database `talking-bot`):
+
+| | |
+|---|---|
+| **Saved chats** | Every conversation is saved as it happens, per character. **Chats** in the header lists them; **Pick up** resumes one with its last 24 lines in her head, **Delete** removes it. **Characters** ends the chat and goes back to the gallery. |
+| **Another take** | Asks for a different version of her last line. The arrows flip between takes; the one showing is the one she remembers. |
+| **Pin this** | Keeps that exchange in her prompt for the rest of the chat, whatever else scrolls away (up to 8 pins). |
+| **Lorebook** | A `# Lorebook` section in the card: `- keyword, other keyword: a fact`. A fact is handed to her only when one of its keywords comes up in the last three lines, so a card can carry a whole world without spending prompt space on it. |
+| **Long-term memory** | When a chat ends (or grows past 48 lines) she writes a two-line summary and up to five facts about you, and files them with a MiniLM embedding. In later chats the two closest memories are recalled when what you say is close enough to them. The **memory** row on the loading screen is this model (23 MB, runs on the CPU). |
+| **Group chat** | Two or three cards share one room. Each speaks in her own voice and the orb takes her colours; a reply can carry one or two speakers and is stored as `Name: line`. Memories and chats are kept per group. |
+| **Brain** | *Quick* is Llama 3.2 3B. *Deeper* is Llama 3.1 8B: better at staying in character over long chats, about a second slower per reply and 4.3 GB more to download; it needs a Mac with 16 GB or more. `?brain=llama8b` in the address bar does the same. Both run with an 8k context (`?ctx=4096` to shrink it). |
+
 ## Other knobs
 
 | Want to change | Where |
 |---|---|
-| Facts she should know about you | **What she knows** button in the page |
+| Facts she should know about you | **What she knows** button in the page (kept per character) |
 | Short / normal / long replies | the button in the footer |
 | How long a pause means "I'm done talking" | `PAUSE_MS` in `src/app.js` |
 
@@ -103,6 +123,7 @@ With the server running:
     node test/e2e.mjs <clips dir> /tmp/bot-profile      # full voice test with recorded speech
     node test/latency.mjs /tmp/bot-profile              # first-token time per typed turn, tools and an interruption included
     npm test                                            # text helpers, tools, persona cards
-    node test/persona-ui.mjs /tmp/bot-profile           # the Persona dialog in the real page, no models needed
+    node test/persona-ui.mjs /tmp/bot-profile           # the gallery and the Persona dialog in the real page, no models needed
+    node test/features.mjs /tmp/bot-profile             # typed run through chats, takes, pins, lorebook, memory and a group chat
 
-Models are listed in `fetch-models.sh`. Node is at `~/.local/node/bin`.
+Models are listed in `fetch-models.sh` (the two Llamas, Whisper, Kokoro, MiniLM and the two WebGPU libraries, about 7 GB in all). Node is at `~/.local/node/bin`.

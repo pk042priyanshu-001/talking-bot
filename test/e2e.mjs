@@ -11,7 +11,8 @@ await page.evaluateOnNewDocument(() => {
   navigator.mediaDevices.getUserMedia = async () => { await c.resume(); return d.stream; };
   window.sayClip = async (b64) => { const a = await c.decodeAudioData(Uint8Array.from(atob(b64), (x) => x.charCodeAt(0)).buffer); const s = c.createBufferSource(); s.buffer = a; s.connect(d); s.start(); return a.duration; };
 });
-await page.goto(BASE); await page.evaluate(() => { localStorage.notes = 'My dog is called Biscuit and he is afraid of the mixer.'; }); if (process.env.BRAIN) await page.goto(`${BASE}/?brain=${process.env.BRAIN}`); else await page.reload();
+await page.goto(`${BASE}/?persona=alice${process.env.BRAIN ? `&brain=${process.env.BRAIN}` : ''}`); await page.waitForFunction(() => document.querySelectorAll('#gallery .char').length > 0);
+const setNotes = async (t) => { await page.click('#open-notes'); await page.waitForSelector('#notes[open]'); await page.$eval('#notes-text', (e, t) => { e.value = t; }, t); await page.click('#save-notes'); await wait(200); };
 const shot = (n) => page.screenshot({ path: `${clips}/${n}.png` });
 const ev = () => page.evaluate(() => window.bot.events);
 let mark = 0;
@@ -21,7 +22,7 @@ const clip = (n) => page.evaluate((x) => window.sayClip(x), readFileSync(`${clip
 let bad = 0; const check = (n, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'PASS' : 'FAIL', n, extra); };
 try {
   await shot('0-asleep'); const t0 = Date.now(); await page.click('#wake'); await wait(1500); await shot('1-loading');
-  await until('awake', 150000); console.log('gpu', await page.evaluate(async () => { const i = (await navigator.gpu.requestAdapter()).info; return i.vendor + ' ' + i.architecture + ' ' + i.description; })); console.log('woke in', ((Date.now() - t0) / 1000).toFixed(1), 's'); await until('say'); await wait(1200); await shot('2-greeting'); await until('turn-done');
+  await until('awake', 150000); await setNotes('My dog is called Biscuit and he is afraid of the mixer.'); console.log('gpu', await page.evaluate(async () => { const i = (await navigator.gpu.requestAdapter()).info; return i.vendor + ' ' + i.architecture + ' ' + i.description; })); console.log('woke in', ((Date.now() - t0) / 1000).toFixed(1), 's'); await until('say'); await wait(1200); await shot('2-greeting'); await until('turn-done');
   await clip('q1'); console.log('heard:', (await until('heard')).text); let a = await until('first-audio'); check('replied', true, a.seconds + ' s'); await wait(900); await shot('3-story');
   await clip('back'); await until('paused-for-you'); let h = await until('heard'); let after = (await ev()).slice(mark)[0]; check('backchannel does not stop it', after?.type === 'backchannel', h.text);
   await wait(1000); await clip('barge'); await until('paused-for-you'); h = await until('heard'); const cut = await until('cut-off'); check('interrupted', cut.heard.length > 0, `heard "${h.text}" | bot remembers saying: "${cut.heard}"`); a = await until('first-audio'); console.log('reply after', a.seconds, 's'); await wait(700); await shot('4-after-interrupt');

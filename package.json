@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/text.test.mjs test/tools.test.mjs test/persona.test.mjs",
+    "test": "node --test test/text.test.mjs test/tools.test.mjs test/persona.test.mjs test/memory.test.mjs",
     "start": "node server.mjs",
     "build": "node build.mjs"
   },

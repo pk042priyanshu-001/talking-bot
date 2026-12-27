@@ -25,8 +25,8 @@ self.onmessage = ({ data }) => {
         const t = performance.now();
         const r = await tts.generate(data.text, { voice: data.voice, speed: data.speed });
         const audio = trim(r.audio, r.sampling_rate);
-        postMessage({ type: 'audio', turn: data.turn, text: data.text, rate: r.sampling_rate, audio, ms: performance.now() - t }, [audio.buffer]);
+        postMessage({ type: 'audio', turn: data.turn, text: data.text, who: data.who, rate: r.sampling_rate, audio, ms: performance.now() - t }, [audio.buffer]);
       }
-    } catch (e) { postMessage({ type: 'error', turn: data.turn, message: String(e?.message || e) }); }
+    } catch (e) { postMessage({ type: 'error', turn: data.turn, who: data.who, message: String(e?.message || e) }); }
   });
 };
