@@ -8,6 +8,7 @@ import { clean, takeSentences, isNoise, isBackchannel, isBlip, stripThink, isHur
 import { loadProfile, saveProfile, newChat, saveChat, listChats, deleteChat, chatTitle, chatLines, saveMemory, listMemories, db } from './db.js';
 import { matchLore, loreNote, pinsBlock } from './lore.js';
 import { SUMMARY_PROMPT, parseSummary, transcript, recall, memoryNote, indexText } from './memory.js';
+import { MOODS, reactionTo, lineMood, moodColors } from './mood.js';
 import { groupPrompt, GroupStream, splitSpeakers } from './group.js';
 import { renderGallery } from './gallery.js';
 import aliceCard from '../personas/alice.md';
@@ -46,7 +47,7 @@ const chatKey = () => (group ? group.key : personaFile);
 const whoName = () => (group ? group.names.join(' and ') : persona.name);
 const cardOf = (name) => group?.cards.find((c) => c.name === name) || persona;
 
-window.bot = { events, orb: orb.target, get history() { return history; }, get engine() { return engine; }, get persona() { return persona; }, get chat() { return chat; }, get memories() { return memories; }, get group() { return group; },
+window.bot = { events, orb: orb.target, mood: (m) => setMood(m), get history() { return history; }, get engine() { return engine; }, get persona() { return persona; }, get chat() { return chat; }, get memories() { return memories; }, get group() { return group; },
   setPersona: (text, file) => usePersona(text, file), again, start, endChat, pin: pinLast, summarise: (msgs, kind) => summarise(msgs || chat?.messages || [], kind || 'end'), gallery: loadGallery,
   think: async (messages, opts = {}) => {
     const msgs = messages.map((m) => m.role === 'user' && !m.content.startsWith('[') ? { ...m, content: cue(persona, m.content) + m.content } : { ...m });
@@ -60,6 +61,7 @@ window.bot = { events, orb: orb.target, get history() { return history; }, get e
   } };
 
 // ---------- her toolbox (search, weather, timers, notebook...) lives in tools.js; this is what it may touch here
+const LOOKING_POLITE = ['One moment.', 'Let me check.', 'Let me look that up.'];
 const LOOKING = ["Hang on, I'm looking.", 'Fine. Give me a second.', "Ugh. Checking. Don't get used to it.", 'One sec.'];
 const timers = new Map(); let timerNo = 0;
 function ding() { if (!ctx) return; try { const o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime; o.type = 'sine'; o.frequency.setValueAtTime(880, at); o.frequency.setValueAtTime(1175, at + .18); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.25, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .8); o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + .85); } catch {} }
@@ -86,9 +88,16 @@ const labels = { asleep: 'Asleep', loading: 'Waking up', listening: 'Listening',
 function show(state) {
   if (state === 'listening' && muted) state = 'muted';
   document.body.dataset.state = state;
-  $('#status').textContent = awake && chat ? `${whoName()} · ${labels[state]}` : labels[state];
+  $('#status').textContent = awake && chat ? `${whoName()} · ${labels[state]}${moodNow && ['speaking', 'thinking'].includes(state) ? `, ${MOODS[moodNow.mood].word}` : ''}` : labels[state];
   orb.target.think = state === 'thinking' || state === 'loading' ? 1 : 0;
 }
+// The sphere wears her mood: it changes with each line she says, and drifts back to her own colours when she has been quiet a while.
+let moodNow = null, moodTimer = 0;
+function setMood(m, who = persona) {
+  clearTimeout(moodTimer); if (m && (m.mood !== moodNow?.mood || Math.abs(m.strength - moodNow.strength) > .2)) note('mood', { mood: m.mood, strength: +m.strength.toFixed(2) });
+  moodNow = m || null; document.body.dataset.mood = m?.mood || ''; orb.palette(moodColors(who.colors, m)); orb.energy(m ? 1 + (MOODS[m.mood].energy - 1) * m.strength : 1);
+}
+const calmDown = () => { clearTimeout(moodTimer); moodTimer = setTimeout(() => { if (!turn) { setMood(null); refresh(); } }, 6000); };
 const refresh = () => { show(userTalking ? 'hearing' : turn?.playing ? 'speaking' : turn || sttJobs || pending ? 'thinking' : 'listening'); showAlts(); };
 function log(who, text) { const p = document.createElement('p'); p.textContent = `${who}: ${text}`; $('#log').append(p); while ($('#log').children.length > 40) $('#log').firstChild.remove(); }
 function caption(text, who = '') {
@@ -117,12 +126,12 @@ function playNext() {
   const buffer = ctx.createBuffer(1, c.audio.length, c.rate); buffer.copyToChannel(c.audio, 0);
   const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(gain);
   Object.assign(c, { src, startedAt: ctx.currentTime, length: buffer.duration });
-  t.playing = c; caption(c.text, group ? c.who : ''); if (group) orb.palette(cardOf(c.who).colors);
+  t.playing = c; caption(c.text, group ? c.who : ''); setMood(c.mood, cardOf(c.who));
   if (!t.started) {
     t.started = true;
     if (spokeAt) { const s = (performance.now() - spokeAt) / 1000; $('#speed').textContent = `${s.toFixed(1)} s to reply`; note('first-audio', { seconds: +s.toFixed(2) }); spokeAt = 0; }
   }
-  note('say', { text: c.text, who: c.who });
+  note('say', { text: c.text, who: c.who, mood: c.mood?.mood || '' });
   src.onended = () => { if (turn !== t || t.playing !== c) return; t.said.push(group ? `${c.who}: ${c.text}` : c.text); t.playing = null; playNext(); refresh(); };
   src.start(); refresh();
 }
@@ -130,7 +139,7 @@ const entryFor = (t, content) => ({ role: 'assistant', content, ...(t.alts ? { a
 function finishTurn() {
   const t = turn, text = t.said.join(' ');
   if (text && !t.noPush) { push(entryFor(t, t.raw || text)); log(whoName(), text); }
-  turn = null; note('turn-done'); refresh(); armNudge();
+  turn = null; note('turn-done'); refresh(); calmDown(); armNudge();
 }
 // Stop talking now. Remember only what was actually heard.
 function cutOff() {
@@ -139,10 +148,11 @@ function cutOff() {
   const heard = [...t.said, partial ? (group ? `${t.playing.who}: ${partial}` : partial) : ''].filter(Boolean).join(' ');
   if (t.playing) { t.playing.src.onended = null; try { t.playing.src.stop(); } catch {} $('#bot').classList.add('cut'); }
   turn = null; tts.postMessage({ type: 'cancel', turn: ++turnNo });
+  if (t.looking) { takeBack(t.looking.mine); note('cut-off', { heard: '', joined: t.looking.plain }); calmDown(); if (ctx.state === 'suspended') ctx.resume(); return false; }   // still looking things up: the model never saw it, so commit() asks it again together with the new words
   if (!t.llmDone) engine.interruptGenerate();
   if (!t.noPush) { t.entry = entryFor(t, t.raw || heard || '...'); push(t.entry); }
   if (heard) { lastHeard = heard.split(' ').slice(-6).join(' '); log(whoName(), heard + ' (interrupted)'); }
-  note('cut-off', { heard });
+  note('cut-off', { heard }); calmDown();
   if (ctx.state === 'suspended') ctx.resume();
   return !!heard;
 }
@@ -150,6 +160,7 @@ function cutOff() {
 // ---------- the conversation on record
 let saveTimer;
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => chat && saveChat(chat).catch((e) => note('error', { where: 'save', message: String(e) })), 400); };
+const takeBack = (m) => { for (const list of [history, chat?.messages]) { const i = list?.indexOf(m) ?? -1; if (i >= 0) list.splice(i, 1); } saveSoon(); };
 function push(m) { history.push(m); if (chat) { chat.messages.push(m); saveSoon(); } }
 // A long chat: the oldest lines become story memory, the recent ones stay in the model's window.
 function trimHistory() {
@@ -167,7 +178,9 @@ const loreOf = () => (group ? group.cards.flatMap((c) => c.lore) : persona.lore)
 
 // ---------- memory: embeddings in a worker, recall by meaning, summaries when a chat ends or gets long
 let embNo = 0; const embJobs = new Map();
-const embed = (texts) => (embReady ? new Promise((ok, no) => { const id = ++embNo; embJobs.set(id, { ok, no }); emb.postMessage({ type: 'embed', id, texts }); setTimeout(() => { if (embJobs.delete(id)) no(new Error('embedding timed out')); }, 8000); }) : Promise.resolve(null));
+const readText = (msg, ms) => (embReady ? new Promise((ok, no) => { const id = ++embNo; embJobs.set(id, { ok, no }); emb.postMessage({ ...msg, id }); setTimeout(() => { if (embJobs.delete(id)) no(new Error(`${msg.type} timed out`)); }, ms); }) : Promise.resolve(null));
+const embed = (texts) => readText({ type: 'embed', texts }, 8000);
+const feel = (text) => readText({ type: 'feel', text }, 700).then((s) => s || {}, () => ({}));   // 28 feelings with a score each; none at all is fine too, she just says it plainly
 async function recallFor(text) {
   if (!memories.length || text.split(/\s+/).length < 4) return '';
   try { const v = (await embed([text]))?.[0]; if (!v) return ''; const found = recall(memories, v); if (found.length) note('recall', { ids: found.map((m) => m.id) }); return memoryNote(found); } catch (e) { note('error', { where: 'recall', message: String(e) }); return ''; }
@@ -189,13 +202,25 @@ async function summarise(messages, kind, c = chat) {
     note('memory', { kind, summary, facts });
   } catch (e) { note('error', { where: 'memory', message: String(e) }); } finally { release(); }
 }
-// A chat that was left open last time (tab closed) still gets its summary, once she is awake and idle.
+// A chat that was left open last time (tab closed) still gets its summary. One per waking, while the hello plays and before the model
+// reads its brief: afterwards it would throw that reading away, and the first real answer would take ten seconds.
 async function summariseStale() {
-  for (const c of (await listChats(chatKey())).slice(0, 3)) if (c.id !== chat?.id && c.messages.length - (c.summarised || 0) >= 4) await summarise(c.messages.slice(c.summarised || 0), 'end', c);
+  const c = (await listChats(chatKey())).slice(0, 6).find((c) => c.id !== chat?.id && c.messages.length - (c.summarised || 0) >= 4);
+  if (c) await summarise(c.messages.slice(c.summarised || 0), 'end', c);
 }
 
 // ---------- thinking
-const speak = (t, text, who = persona) => { const s = clean(text); if (!/[\p{L}\p{N}]/u.test(s)) return; t.waiting++; tts.postMessage({ type: 'say', turn: t.id, text: s, voice: who.voice, speed: who.speed, who: who.name }); };
+// Each line is read for its mood first, in order, then voiced in it.
+const speak = (t, text, who = persona) => {
+  const s = clean(text); if (!/[\p{L}\p{N}]/u.test(s)) return; t.waiting++;
+  t.lines = (t.lines || Promise.resolve()).then(async () => {
+    const scores = await feel(s); if (turn !== t) return;
+    t.mood = lineMood(s, scores, { react: t.react, prev: t.lastWho === who.name ? t.mood : null, card: who }); t.lastWho = who.name;   // a feeling lingers, but not into someone else's line
+    tts.postMessage({ type: 'say', turn: t.id, text: s, who: who.name, card: { voice: who.voice, speed: who.speed, tune: who.tune, emotion: who.emotion }, mood: t.mood });
+  });
+};
+// How she takes what they just said: it shows on the sphere before she speaks, and colours the whole reply.
+const takeIn = async (t, plain) => { const r = reactionTo(plain, await feel(plain), persona); if (turn !== t || !r) return; t.react = r; if (!t.playing) { setMood(r); refresh(); } };
 const newTurn = () => (turn = { id: ++turnNo, queue: [], said: [], playing: null, waiting: 0, llmDone: false, started: false });
 let llmBusy = Promise.resolve();
 async function reply(content, plain = content) {
@@ -203,14 +228,15 @@ async function reply(content, plain = content) {
   const mine = { role: 'user', content }; push(mine);
   trimHistory();
   const t = newTurn(); refresh();
-  if (!plain.startsWith('[')) {       // her toolbox and her memory run before she thinks; she says "hang on" when the network is involved
-    const busy = () => { if (turn === t) { speak(t, LOOKING[Math.floor(Math.random() * LOOKING.length)]); refresh(); } };
-    const [r, mem] = await Promise.all([isHurting(plain) ? { tool: null, note: '' } : useTools(plain, toolCtx, busy).catch((e) => ({ tool: null, note: '', error: String(e) })), recallFor(plain)]);
+  if (!plain.startsWith('[')) { t.looking = { mine, plain };      // her toolbox and her memory run before she thinks; she says "hang on" when the network is involved
+    const lines = /tsundere/i.test(persona.tags + persona.personality) ? LOOKING : LOOKING_POLITE, busy = () => { if (turn === t) { speak(t, lines[Math.floor(Math.random() * lines.length)]); refresh(); } };
+    const [r, mem] = await Promise.all([isHurting(plain) ? { tool: null, note: '' } : useTools(plain, toolCtx, busy).catch((e) => ({ tool: null, note: '', error: String(e) })), recallFor(plain), takeIn(t, plain)]);
     if (r.error) note('error', { where: 'tools', message: r.error });
     if (r.note) note('tool', { tool: r.tool, note: r.note });
     const lore = loreNote(matchLore(loreOf(), [plain, ...lastLines(2)])); if (lore) note('lore', { note: lore });
     const extra = [r.note, lore, mem].filter(Boolean).join(' '); if (extra) mine.content = extra + ' ' + content;
-    if (turn !== t) { const i = history.indexOf(mine); if (i >= 0) history.splice(i); const j = chat?.messages.indexOf(mine) ?? -1; if (j >= 0) chat.messages.splice(j); return; }   // they moved on while she was looking: the model never saw this, so take it back
+    if (turn !== t) return;   // they said more while she was looking: cutOff() took this back, and it was asked again with the rest
+    t.looking = null;
   }
   await ask(t);
 }
@@ -242,7 +268,7 @@ async function ask(t, { alts = null } = {}) {
 async function again() {
   const e = history.at(-1); if (turn || !chat || !e || e.role !== 'assistant' || history.length < 2) return;
   history.pop(); const j = chat.messages.lastIndexOf(e); if (j >= 0) chat.messages.splice(j, 1);
-  spokeAt = performance.now(); note('again'); const t = newTurn(); refresh();
+  spokeAt = performance.now(); note('again'); const t = newTurn(); refresh(); await takeIn(t, (history.at(-1)?.content || '').replace(/^(?:\[[^\]]*\]\s*)+/, ''));
   await ask(t, { alts: e.alts || [e.content] });
 }
 // Flip between the takes she gave; the chosen one is what she remembers saying.
@@ -275,8 +301,9 @@ async function greet() {
   if (group) for (const s of splitSpeakers(greeting, group.names)) for (const x of takeSentences(s.text + ' ', true, true)[0]) speak(t, x, cardOf(s.name)); else for (const s of takeSentences(greeting + ' ', true, true)[0]) speak(t, s);
   t.raw = greeting; t.llmDone = true; refresh();
   // While the hello plays, the model reads its brief (and any resumed history) and writes the same hello, so the first real answer is quick.
-  const mine = history, before = llmBusy; let release; llmBusy = new Promise((ok) => (release = ok)); await before;
-  while (turn === t && t.waiting > 0) await new Promise((ok) => setTimeout(ok, 50));   // let the voice go first
+  const mine = history; while (turn === t && t.waiting > 0) await new Promise((ok) => setTimeout(ok, 50));   // let the voice go first
+  if (turn === t && !userTalking) await summariseStale();
+  const before = llmBusy; let release; llmBusy = new Promise((ok) => (release = ok)); await before;
   try { if (history === mine) { const o = await engine.chat.completions.create({ ...brain.extra, temperature: 0, max_tokens: 90, messages: [{ role: 'system', content: promptNow() }, ...mine.slice(0, mine.indexOf(opener) + 1)] }); t.raw = stripThink(o.choices[0].message.content) ?? ''; const e = mine.slice(mine.indexOf(opener) + 1).find((m) => m.role === 'assistant'); if (e) { e.content = t.raw; saveSoon(); } note('primed', { text: t.raw }); } }
   catch (e) { console.error(e); } finally { release(); }
 }
@@ -325,14 +352,16 @@ function schedule() {
 function commit() {
   let text = pending; pending = ''; nudged = false; if (!text) return carryOn();
   gain.gain.setTargetAtTime(1, ctx.currentTime, .02);
-  let interrupted = false;
+  let interrupted = false, first = '';
   if (turn) {
-    interrupted = cutOff();
+    first = turn.looking?.plain || ''; interrupted = cutOff();
     // Nothing was heard yet, so this is the rest of the same thought. Show them joined, but keep the history as it is so the model's memory stays warm.
-    if (!interrupted) { const prev = history.at(-2)?.role === 'user' ? history.at(-2).content.replace(/^\[[^\]]*\] /, '') : ''; if (prev && prev !== '[silence]') $('#you').textContent = `${prev} ${text}`; unheard = true; }
+    if (first) $('#you').textContent = `${first} ${text}`;
+    else if (!interrupted) { const prev = history.at(-2)?.role === 'user' ? history.at(-2).content.replace(/^\[[^\]]*\] /, '') : ''; if (prev && prev !== '[silence]') $('#you').textContent = `${prev} ${text}`; unheard = true; }
   }
   log('You', text);
   if (/^(?:please )?(?:stop|wait|quiet|be quiet|hold on|shut up|pause|enough)(?: it| please| talking)?[.!]*$/i.test(text)) { note('stopped'); aside = '[they told you to stop talking, and you did] '; spokeAt = 0; return refresh(); }
+  if (first) text = `${first} ${text}`;
   const soft = cue(persona, text);
   reply((interrupted ? `[interrupts you; the last words they heard were "${lastHeard}"] ` : unheard ? '[they did not hear your last reply; this continues what they were saying] ' : aside) + soft + text, text); aside = ''; unheard = false;
 }
@@ -361,8 +390,9 @@ async function wake() {
     let earsOk, voiceOk, memOk;
     [stt, earsOk] = worker('stt', 'ears', (d) => { if (d.type === 'text') { note('transcribed', { ms: Math.round(d.ms) }); onTranscript(d.id, d.text); } else { note('error', { where: 'ears', message: d.message }); onTranscript(d.id, ''); } });
     [tts, voiceOk] = worker('tts', 'voice', (d) => {
+      if (d.type === 'restarted') return note('voice-restarted', { message: d.message });
       if (!turn || d.turn !== turn.id) return; turn.waiting--;
-      if (d.type === 'audio') { turn.queue.push(d); note('voiced', { ms: Math.round(d.ms), chars: d.text.length, seconds: +(d.audio.length / d.rate).toFixed(1) }); } else note('error', { where: 'voice', message: d.message });
+      if (d.type === 'audio') { turn.queue.push(d); note('voiced', { ms: Math.round(d.ms), mood: d.mood?.mood || '', chars: d.text.length, seconds: +(d.audio.length / d.rate).toFixed(1) }); } else note('error', { where: 'voice', message: d.message });
       playNext(); refresh();
     });
     [emb, memOk] = worker('embed', 'memory', (d) => { const j = embJobs.get(d.id); if (!j) return; embJobs.delete(d.id); if (d.type === 'vectors') j.ok(d.vectors); else j.no(new Error(d.message)); });
@@ -404,7 +434,6 @@ async function start({ resume = null } = {}) {
   caption(''); $('#you').textContent = ''; lastHeard = ''; aside = ''; unheard = false; pending = '';
   note('chat', { id: chat.id, resumed: !!resume, key: chatKey() });
   await greet();
-  setTimeout(summariseStale, 0);
 }
 async function endChat({ quiet = false } = {}) {
   if (!chat) return;
@@ -420,7 +449,7 @@ const toggleGroup = () => $('#group-toggle').checked;
 function applyPersona(card) {
   persona = card; const ui = uiText(card);
   document.title = ui.title; $('#open-notes').textContent = $('#notes-title').textContent = ui.knows; $('#notes-help').textContent = ui.notesHelp;
-  orb.palette(card.colors); document.documentElement.style.setProperty('--accent', card.colors[1]);
+  setMood(null, card); document.documentElement.style.setProperty('--accent', card.colors[1]);
   note('persona', { name: card.name, voice: card.voice, file: personaFile });
 }
 function sayWho() {

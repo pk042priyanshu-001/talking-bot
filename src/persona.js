@@ -3,14 +3,19 @@
 // writes and imports those cards. SillyTavern character cards (JSON, or PNG with the card inside) import too.
 
 import { parseLore } from './lore.js';
+import { TUNES } from './mood.js';
 
 export const VOICES = {
-  af_heart: 'Heart, American woman (warm)', af_bella: 'Bella, American woman (bright)', af_nicole: 'Nicole, American woman (soft)', af_sky: 'Sky, American woman (light)',
-  bf_alice: 'Alice, British woman', bf_emma: 'Emma, British woman', bf_isabella: 'Isabella, British woman',
-  am_michael: 'Michael, American man', am_adam: 'Adam, American man (deep)', am_puck: 'Puck, American man (playful)', bm_george: 'George, British man', bm_lewis: 'Lewis, British man',
+  savannah: 'Savannah, American woman', imogen: 'Imogen, British woman', sakura: 'Sakura, anime girl', morgana: 'Morgana, witch', willow: 'Willow, whispering woman',
+  wyatt: 'Wyatt, American man', rupert: 'Rupert, British man', cillian: 'Cillian, Irish man', jett: 'Jett, energetic man', thaddeus: 'Thaddeus, announcer',
 };
+// ZONOS3-Mini's ids for them (models/Zyphra/ZONOS3-Mini/web/voices/voices.json).
+export const VOICE_IDS = { savannah: 'default_de4d191ca7574982', imogen: 'default_b78b28baf5c31a1d', sakura: 'default_c5e098c322aae901', morgana: 'default_40a3ba1017bfb68a', willow: 'default_940eaff39a929da0', wyatt: 'default_34370fd91e3484ef', rupert: 'default_3765f0d1140c05c0', cillian: 'default_2c5123a959875341', jett: 'default_c95cf57259ed7313', thaddeus: 'default_3c00e421e684f949' };
+// Cards written for the earlier Kokoro voices still work: af_ = American woman, bm_ = British man, and so on.
+const OLD_VOICES = { af: 'savannah', bf: 'imogen', am: 'wyatt', bm: 'rupert' };
+const voiceName = (v) => { const k = (v || '').trim().toLowerCase(), old = /^([ab][fm])_[a-z]+$/.exec(k); return old ? OLD_VOICES[old[1]] : k; };
 export const PRONOUNS = { 'she/her': { s: 'she', o: 'her', p: 'her' }, 'he/him': { s: 'he', o: 'him', p: 'his' }, 'they/them': { s: 'they', o: 'them', p: 'their' } };
-export const DEFAULTS = { pronouns: 'they/them', voice: 'af_heart', speed: 1.05, colors: ['#3d7dff', '#5cf0ff', '#1a2fd9'] };
+export const DEFAULTS = { pronouns: 'they/them', voice: 'savannah', speed: 1.05, emotion: 1, colors: ['#3d7dff', '#5cf0ff', '#1a2fd9'] };
 const MAX_CHARS = 9000;   // the card shares a 4,096-token window with the conversation
 
 // Section headings people may write, mapped to what the engine calls them.
@@ -56,9 +61,11 @@ export function parseCard(text) {
   const [closeness] = keyed(sections.closeness || '', CLOSENESS, null);
   const [greetings] = keyed(sections.greetings || '', GREETINGS, 'default');
   const colors = (meta.colors || meta.colours || '').split(/[,\s]+/).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
-  const speed = parseFloat(meta.speed);
+  const speed = parseFloat(meta.speed), emotion = parseFloat(meta.emotion);
+  // tune: "age -1, soft 2, british 1" shapes the chosen voice
+  const tune = {}, strayTunes = []; for (const part of (meta.tune || '').split(',').map((x) => x.trim()).filter(Boolean)) { const m = /^([a-z]+)\s*:?\s*([+-]?\d*\.?\d+)?$/i.exec(part), k = m?.[1].toLowerCase(); if (m && TUNES[k]) tune[k] = m[2] === undefined ? 1 : parseFloat(m[2]); else strayTunes.push(part); }
   const card = {
-    name: (meta.name || '').slice(0, 40), portrait: /^[\w.-]+\.(?:png|jpe?g|webp|gif)$/i.test(meta.portrait || '') ? meta.portrait : '', pronouns: meta.pronouns?.toLowerCase().replace(/\s/g, '') || DEFAULTS.pronouns, voice: meta.voice || DEFAULTS.voice,
+    name: (meta.name || '').slice(0, 40), portrait: /^[\w.-]+\.(?:png|jpe?g|webp|gif)$/i.test(meta.portrait || '') ? meta.portrait : '', pronouns: meta.pronouns?.toLowerCase().replace(/\s/g, '') || DEFAULTS.pronouns, voice: voiceName(meta.voice) || DEFAULTS.voice, tune, strayTunes, emotion: Number.isFinite(emotion) ? emotion : DEFAULTS.emotion,
     speed: Number.isFinite(speed) ? speed : DEFAULTS.speed, colors: colors.length === 3 ? colors : DEFAULTS.colors, tagline: meta.tagline || '', tags: meta.tags || '',
     personality: sections.personality || '', rules: sections.rules || '', style: sections.style || '', examples: sections.examples || '', loreText: sections.lore || '', lore: parseLore(sections.lore || ''),
     reactions: Object.fromEntries(Object.entries(reactions).map(([k, v]) => [k, v.join(' ')])), closeness: Object.fromEntries(Object.entries(closeness).map(([k, v]) => [k, v.join(' ')])), greetings,
@@ -86,23 +93,26 @@ export function validate(card) {
   if (!card.name) errors.push('The card needs a name: add "name: Alice" in the --- block at the top.');
   else if (!/^[\p{L}\p{N}][\p{L}\p{N} .'’-]*$/u.test(card.name)) errors.push('The name should be plain letters, like "Alice" or "Mr Wick".');
   if (!card.personality && !card.rules && !card.style) errors.push('Give the card some words: a "# Personality" section at least.');
-  if (card.raw.length > MAX_CHARS) errors.push(`The card is ${card.raw.length.toLocaleString()} characters; keep it under ${MAX_CHARS.toLocaleString()} so the conversation still fits in memory.`);
-  else if (card.raw.length > 8000) warnings.push('Long card: less room is left to remember the conversation.');
+  const inPrompt = card.raw.length - (card.loreText?.length || 0);   // lorebook entries are only sent when their keywords come up
+  if (inPrompt > MAX_CHARS) errors.push(`The card is ${inPrompt.toLocaleString()} characters outside the lorebook; keep that under ${MAX_CHARS.toLocaleString()} so the conversation still fits in memory.`);
+  else if (inPrompt > 8000) warnings.push('Long card: less room is left to remember the conversation.');
   if (!PRONOUNS[card.pronouns]) warnings.push(`Unknown pronouns "${card.pronouns}"; using they/them. Choose she/her, he/him or they/them.`);
   if (!VOICES[card.voice]) warnings.push(`Unknown voice "${card.voice}"; using ${DEFAULTS.voice}. Voices: ${Object.keys(VOICES).join(', ')}.`);
   if (!(card.speed >= .6 && card.speed <= 1.6)) warnings.push(`Speed ${card.speed} is outside 0.6 to 1.6; using ${DEFAULTS.speed}.`);
+  if (!((card.emotion ?? 1) >= 0 && (card.emotion ?? 1) <= 1.6)) warnings.push(`Emotion ${card.emotion} is outside 0 to 1.6; using ${DEFAULTS.emotion}.`);
+  if (card.strayTunes?.length) warnings.push(`Tune does not know "${card.strayTunes[0].slice(0, 30)}". It takes ${Object.keys(TUNES).join(', ')}, each with a number.`);
   if (card.strayReactions.length) warnings.push(`Reactions need a key (${REACTIONS.join(', ')}): skipped "${card.strayReactions[0].slice(0, 40)}…".`);
   if (card.rules.length + card.personality.length + card.style.length < 120) warnings.push('Very short card: the character will be thin. A few bullets each under Personality and Voice work best.');
   return { errors, warnings, ok: errors.length === 0 };
 }
 // A card that is safe to run: unknown voice, speed or pronouns fall back to defaults.
 export function settle(card) {
-  return { ...card, pronouns: PRONOUNS[card.pronouns] ? card.pronouns : DEFAULTS.pronouns, voice: VOICES[card.voice] ? card.voice : DEFAULTS.voice, speed: card.speed >= .6 && card.speed <= 1.6 ? card.speed : DEFAULTS.speed };
+  return { ...card, pronouns: PRONOUNS[card.pronouns] ? card.pronouns : DEFAULTS.pronouns, voice: VOICES[card.voice] ? card.voice : DEFAULTS.voice, speed: card.speed >= .6 && card.speed <= 1.6 ? card.speed : DEFAULTS.speed, emotion: card.emotion >= 0 && card.emotion <= 1.6 ? card.emotion : DEFAULTS.emotion };
 }
 
 export function toMarkdown(card) {
   const list = (obj, keys) => keys.flatMap((k) => (obj[k] ? [].concat(obj[k]).map((v) => `- ${k === 'default' ? '' : k + ': '}${v}`) : [])).join('\n');
-  const parts = [`---\nname: ${card.name}\npronouns: ${card.pronouns}\nvoice: ${card.voice}\nspeed: ${card.speed}\ncolors: ${card.colors.join(', ')}${card.tagline ? `\ntagline: ${card.tagline}` : ''}${card.tags ? `\ntags: ${card.tags}` : ''}${card.portrait ? `\nportrait: ${card.portrait}` : ''}\n---`];
+  const parts = [`---\nname: ${card.name}\npronouns: ${card.pronouns}\nvoice: ${card.voice}${Object.keys(card.tune || {}).length ? `\ntune: ${Object.entries(card.tune).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}\nspeed: ${card.speed}${(card.emotion ?? 1) !== 1 ? `\nemotion: ${card.emotion}` : ''}\ncolors: ${card.colors.join(', ')}${card.tagline ? `\ntagline: ${card.tagline}` : ''}${card.tags ? `\ntags: ${card.tags}` : ''}${card.portrait ? `\nportrait: ${card.portrait}` : ''}\n---`];
   if (card.personality) parts.push(`# Personality\n${card.personality}`);
   for (const [h, t] of card.extras || []) parts.push(`# ${h}\n${t}`);
   if (card.rules) parts.push(`# Rules\n${card.rules}`);
@@ -129,7 +139,7 @@ export function fromCharacterCard(json) {
   const rules = [sub(d.system_prompt), sub(d.post_history_instructions)].filter(Boolean).join('\n');
   const pronouns = guessPronouns(`${description} ${personality}`);
   return settle({
-    name, pronouns, voice: pronouns === 'he/him' ? 'am_michael' : 'af_heart', speed: DEFAULTS.speed, colors: DEFAULTS.colors, tagline: '', tags: Array.isArray(d.tags) ? d.tags.join(', ') : '',
+    name, pronouns, voice: pronouns === 'he/him' ? 'wyatt' : 'savannah', speed: DEFAULTS.speed, colors: DEFAULTS.colors, tagline: '', tags: Array.isArray(d.tags) ? d.tags.join(', ') : '',
     personality: [description, personality && `Personality: ${personality}`, scenario && `Scenario: ${scenario}`].filter(Boolean).join('\n\n'),
     rules, style: '', examples, reactions: {}, closeness: {}, greetings, extras: [], strayReactions: [], raw: '', loreText: '', lore: [], portrait: '',
   });

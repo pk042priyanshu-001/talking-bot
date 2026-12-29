@@ -1,5 +1,5 @@
 // The sphere: a big glowing circle with a dotted globe inside and a waveform through the middle.
-// level = her voice, mic = your voice, think = working, wake = awake, calm = reduced motion.
+// The colours and the pace follow her mood (src/mood.js). level = her voice, mic = your voice, think = working, wake = awake, calm = reduced motion.
 const VS = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 const FS = `precision highp float;
 uniform vec2 res;uniform float t,level,mic,think,wake,calm;uniform vec3 c1,c2,c3;
@@ -53,7 +53,7 @@ void main(){
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 export function createOrb(canvas) {
   const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' });
-  if (!gl) return { target: {}, palette() {} };
+  if (!gl) return { target: {}, palette() {}, energy() {} };
   const pr = gl.createProgram();
   for (const [k, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
     const o = gl.createShader(k); gl.shaderSource(o, s); gl.compileShader(o);
@@ -66,7 +66,7 @@ export function createOrb(canvas) {
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
   const u = (n) => gl.getUniformLocation(pr, n), U = Object.fromEntries(['res', 't', 'level', 'mic', 'think', 'wake', 'calm', 'c1', 'c2', 'c3'].map((n) => [n, u(n)]));
   const target = { level: 0, mic: 0, think: 0, wake: 0 }, now = { ...target };
-  let want = [[.2, .5, 1], [.35, .95, 1], [.1, .2, .8]], cols = want.map((c) => [...c]), t = 0, last = performance.now();
+  let want = [[.2, .5, 1], [.35, .95, 1], [.1, .2, .8]], cols = want.map((c) => [...c]), t = 0, last = performance.now(), energy = 1, wantEnergy = 1;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const size = () => { const k = Math.min(devicePixelRatio, 1.25); canvas.width = innerWidth * k; canvas.height = innerHeight * k; gl.viewport(0, 0, canvas.width, canvas.height); };
   addEventListener('resize', size); size();
@@ -75,11 +75,12 @@ export function createOrb(canvas) {
     const ease = (k, up, down) => { now[k] += (target[k] - now[k]) * (1 - Math.exp(-dt * (target[k] > now[k] ? up : down))); };
     ease('level', 26, 10); ease('mic', 18, 6); ease('think', 6, 4); ease('wake', 2, 2);
     cols.forEach((c, i) => c.forEach((_, j) => { c[j] += (want[i][j] - c[j]) * (1 - Math.exp(-dt * 3)); }));
-    t += dt * (still.matches ? .12 : .6 + now.level * 1.2 + now.think * .6);
+    energy += (wantEnergy - energy) * (1 - Math.exp(-dt * 3));
+    t += dt * (still.matches ? .12 : (.6 + now.level * 1.2 + now.think * .6) * energy);
     gl.uniform2f(U.res, canvas.width, canvas.height); gl.uniform1f(U.t, t); gl.uniform1f(U.calm, still.matches ? .2 : 1);
-    for (const k of ['level', 'mic', 'think', 'wake']) gl.uniform1f(U[k], now[k]);
+    for (const k of ['level', 'mic', 'think', 'wake']) gl.uniform1f(U[k], k === 'level' ? now.level * Math.min(1.3, .4 + .6 * energy) : now[k]);
     cols.forEach((c, i) => gl.uniform3fv(U['c' + (i + 1)], c));
     gl.drawArrays(gl.TRIANGLES, 0, 3); requestAnimationFrame(frame);
   })(last);
-  return { target, palette: (hex) => { want = hex.map(rgb); } };
+  return { target, palette: (hex) => { want = hex.map(rgb); }, energy: (v) => { wantEnergy = v; } };
 }

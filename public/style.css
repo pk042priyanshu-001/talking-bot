@@ -67,6 +67,7 @@ select{appearance:auto}
 /* talking */
 #who{color:var(--accent);font-weight:650;font-size:.95rem;letter-spacing:.04em;text-transform:uppercase;min-height:1.2em}#who:empty{display:none}
 #talk{height:clamp(10.5rem,30vh,16rem)}
+@media (min-aspect-ratio:1/1){#talk{height:clamp(8.5rem,calc(37dvh - 5.5rem),16rem)}}  /* starts just under the sphere, which ends at 62% of the height */
 .takes{display:flex;gap:.4rem;align-items:center;justify-content:center;flex-wrap:wrap;color:var(--soft);font-variant-numeric:tabular-nums}.takes .small{min-height:40px;padding:0 .8rem;font-size:.92rem}
 /* chats */
 .chat-list{list-style:none;padding:0;display:grid;gap:.5rem;max-height:50vh;overflow:auto}.chat-list li{display:flex;justify-content:space-between;align-items:center;gap:.8rem;border:1px solid var(--line);border-radius:12px;padding:.6rem .8rem}

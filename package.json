@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/text.test.mjs test/tools.test.mjs test/persona.test.mjs test/memory.test.mjs",
+    "test": "node --test test/text.test.mjs test/tools.test.mjs test/persona.test.mjs test/memory.test.mjs test/mood.test.mjs",
     "start": "node server.mjs",
     "build": "node build.mjs"
   },
@@ -16,8 +16,7 @@
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
     "@huggingface/transformers": "^4.3.2",
     "@mlc-ai/web-llm": "^0.2.89",
-    "@ricky0123/vad-web": "^0.0.31",
-    "kokoro-js": "^1.2.1"
+    "@ricky0123/vad-web": "^0.0.31"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

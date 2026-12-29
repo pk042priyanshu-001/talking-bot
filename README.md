@@ -7,7 +7,7 @@ Open Terminal and run:
 
 Press **Wake her up**, allow the microphone, and talk. Interrupt her whenever you like. `Ctrl+C` in Terminal stops her.
 
-Everything runs on this Mac inside Chrome: Whisper hears, Llama 3.2 3B (or 3.1 8B) thinks, Kokoro speaks, MiniLM remembers. No keys, no cost, no account. Your voice and your chats never leave the machine; only her web lookups do.
+Everything runs on this Mac inside Chrome: Whisper hears, Llama 3.2 3B (or 3.1 8B) thinks, ZONOS3-Mini speaks, a small emotion model reads the mood of each line, MiniLM remembers. No keys, no cost, no account. Your voice and your chats never leave the machine; only her web lookups do.
 
 The start page is a gallery of characters. Pick one and wake her, or tick **Group chat** and pick two or three to share the room.
 
@@ -31,7 +31,7 @@ Keyless services only: Wikipedia, DuckDuckGo instant answers, Open-Meteo, Google
 
 ## Who she is: persona cards
 
-Her character is not in the code. It is a small Markdown card in `personas/` (Alice is `personas/alice.md`; `sage.md` is a second example). Press **Persona** in the page to edit the card, pick another file, import a card, or save a copy. Apply starts a fresh conversation as that character. `?persona=sage` in the address bar picks a file too.
+Her character is not in the code. It is a small Markdown card in `personas/` (Alice is `personas/alice.md`; `sage.md` and `saber.md` are two more). Press **Persona** in the page to edit the card, pick another file, import a card, or save a copy. Apply starts a fresh conversation as that character. `?persona=sage` in the address bar picks a file too.
 
 A card looks like this:
 
@@ -39,8 +39,10 @@ A card looks like this:
 ---
 name: Alice
 pronouns: she/her          # she/her, he/him or they/them; the page copy and the prompt follow it
-voice: af_heart            # a Kokoro voice, see the list below
+voice: savannah            # see the list below
 speed: 1.08                # 0.6 to 1.6
+tune: age -1, soft 2       # optional: bend the voice, see below
+emotion: 1                 # how much her moods change the voice: 0 none, 1 normal, 1.6 theatrical
 colors: #3d7dff, #5cf0ff, #1a2fd9   # the orb: base, glow, deep
 tagline: Shown on the start page (optional)
 portrait: alice.png       # optional picture in personas/, shown in the gallery
@@ -81,11 +83,30 @@ Hard rules that beat everything else.
 - Any line without a key is an everyday greeting (several allowed; one is picked)
 ```
 
-Only `name` and some words are required; everything else has a sensible default. Headings may be in any order; unknown headings (say `# Backstory`) are passed to her as they are. Keep the whole card under about 9,000 characters so the conversation still fits in her memory.
+Only `name` and some words are required; everything else has a sensible default. Headings may be in any order; unknown headings (say `# Backstory`) are passed to her as they are. Keep the card, without its lorebook, under about 9,000 characters so the conversation still fits in her memory.
 
 **Importing.** Tavern/SillyTavern character cards work: a `.json` (spec v1, v2 or v3) or a card `.png` with the data inside. Description, personality, scenario, system prompt, greetings and example dialogue are mapped onto the sections above; check the result and trim it, since those cards are often written for much larger models.
 
-Voices: `af_heart` (default), `af_bella`, `af_nicole`, `af_sky`, `bf_alice`, `bf_emma`, `bf_isabella`, `am_michael`, `am_adam`, `am_puck`, `bm_george`, `bm_lewis`.
+**Voices.** Women: `savannah` (default), `imogen`, `sakura`, `morgana`, `willow`. Men: `wyatt`, `rupert`, `cillian`, `jett`, `thaddeus`. Cards that name one of the older Kokoro voices (`af_heart`, `bm_george` and so on) get the closest of these.
+
+`tune` bends a voice without changing who it is. Both ways, -2 to 2: `gender`, `age`, `pitch`, `range`. One way, 0 to 4: `deep`, `bright`, `husky`, `raspy`, `soft`, `authority`, `chatty`; `lively` goes to 8. Accents, 0 to 2: `british`, `american`, `scottish`, `irish`, `australian`, `indian`, `welsh`. Start small: 1 is already easy to hear.
+
+## Her moods
+
+Every line she says is read for its feeling just before it is spoken (`src/mood.js`), and that feeling changes both how it sounds and the colour of the sphere. The word next to her name says it too.
+
+| Mood | Sphere | When |
+|---|---|---|
+| happy | gold | jokes, good news |
+| excited | orange, fast | big news, surprise |
+| flustered | pink | compliments, if her card makes her shy; also when she denies it |
+| annoyed | red | teasing, another assistant is praised (if her card has a `rival` line) |
+| sad | dim blue, slow | bad news, regret |
+| gentle | pale rose, slow | you are having a hard time |
+| scared | violet | fear, ghost stories |
+| curious | green | she is asking or wondering |
+
+She also reacts to what *you* say, so the sphere can change before she speaks. A plain line keeps the character's own colours, and she drifts back to them after a few quiet seconds. The colours, the voice recipe and the words for each mood are one table at the top of `src/mood.js`.
 
 What stays in code (`src/prompt.js`): the rules every character needs to work as a voice in a laptop: speak-only output, give correct answers first, how to read the `[bracketed notes]`, the toolbox, reply length.
 
@@ -100,7 +121,7 @@ The things a character site gives you, kept on this computer (Chrome's IndexedDB
 | **Pin this** | Keeps that exchange in her prompt for the rest of the chat, whatever else scrolls away (up to 8 pins). |
 | **Lorebook** | A `# Lorebook` section in the card: `- keyword, other keyword: a fact`. A fact is handed to her only when one of its keywords comes up in the last three lines, so a card can carry a whole world without spending prompt space on it. |
 | **Long-term memory** | When a chat ends (or grows past 48 lines) she writes a two-line summary and up to five facts about you, and files them with a MiniLM embedding. In later chats the two closest memories are recalled when what you say is close enough to them. The **memory** row on the loading screen is this model (23 MB, runs on the CPU). |
-| **Group chat** | Two or three cards share one room. Each speaks in her own voice and the orb takes her colours; a reply can carry one or two speakers and is stored as `Name: line`. Memories and chats are kept per group. |
+| **Group chat** | Two or three cards share one room. Each speaks in her own voice and the orb takes her colours and mood; a reply can carry one or two speakers and is stored as `Name: line`. Memories and chats are kept per group. |
 | **Brain** | *Quick* is Llama 3.2 3B. *Deeper* is Llama 3.1 8B: better at staying in character over long chats, about a second slower per reply and 4.3 GB more to download; it needs a Mac with 16 GB or more. `?brain=llama8b` in the address bar does the same. Both run with an 8k context (`?ctx=4096` to shrink it). |
 
 ## Other knobs
@@ -122,8 +143,10 @@ With the server running:
     PERSONA=sage node test/eval.mjs /tmp/bot-profile    # the same scenes with another card
     node test/e2e.mjs <clips dir> /tmp/bot-profile      # full voice test with recorded speech
     node test/latency.mjs /tmp/bot-profile              # first-token time per typed turn, tools and an interruption included
-    npm test                                            # text helpers, tools, persona cards
+    node test/heard.mjs /tmp/bot-profile                # time from Enter until she is heard, step by step, and the silences between lines
+    node test/moods.mjs /tmp/bot-profile /tmp/shots     # her reactions to a compliment, a rival, a bad day..., with a picture of the sphere in each
+    npm test                                            # text helpers, tools, persona cards, moods, numbers as words
     node test/persona-ui.mjs /tmp/bot-profile           # the gallery and the Persona dialog in the real page, no models needed
     node test/features.mjs /tmp/bot-profile             # typed run through chats, takes, pins, lorebook, memory and a group chat
 
-Models are listed in `fetch-models.sh` (the two Llamas, Whisper, Kokoro, MiniLM and the two WebGPU libraries, about 7 GB in all). Node is at `~/.local/node/bin`.
+Models are listed in `fetch-models.sh` (the two Llamas, Whisper, ZONOS3-Mini, the emotion model, MiniLM and the two WebGPU libraries, about 7.5 GB in all). The voice engine in `vendor/zonos3/` is Zyphra's own browser engine, built from their source; its licence and how to rebuild it are in that folder. Node is at `~/.local/node/bin`.

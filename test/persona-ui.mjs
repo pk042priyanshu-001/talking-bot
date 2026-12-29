@@ -43,6 +43,8 @@ try {
   check('Apply selects that character', (await text('#wake')) === 'Wake him up' && (await p.title()) === 'Sage' && /^An old friend/.test(await text('#tagline')), `${await text('#wake')} | ${await p.title()} | ${await text('#tagline')}`);
   await p.goto(`${BASE}/`); await loaded(); check('the choice survives a plain visit', (await text('#hello')) === 'Say hello to Sage.', await text('#hello'));
   await p.goto(`${BASE}/?persona=alice`); await loaded(); check('?persona= in the address switches', (await text('#hello')) === 'Say hello to Alice.', await text('#hello'));
+  await p.evaluate(() => { document.querySelector('main').style.visibility = 'hidden'; window.bot.orb.wake = 1; window.bot.orb.level = .5; });
+  for (const m of ['happy', 'excited', 'flustered', 'angry', 'sad', 'tender', 'scared', 'curious']) { await p.evaluate((m) => window.bot.mood({ mood: m, strength: .9 }), m); await wait(1300); check(`${m} is shown`, (await p.$eval('body', (e) => e.dataset.mood)) === m); await shot(`mood-${m}`); }
   await p.goto(`${BASE}/?persona=nope`); await loaded(); check('an unknown file falls back to Alice', (await text('#hello')) === 'Say hello to Alice.', await text('#hello'));
   await p.setViewport({ width: 390, height: 800 }); await wait(300); await shot('gallery-narrow');
 } catch (e) { bad++; console.log('FAIL', e.message); await shot('error'); }

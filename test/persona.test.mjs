@@ -8,7 +8,7 @@ const alice = parseCard(readFileSync(new URL('../personas/alice.md', import.meta
 const sage = parseCard(readFileSync(new URL('../personas/sage.md', import.meta.url), 'utf8'));
 
 test('reads the shipped cards', () => {
-  assert.equal(alice.name, 'Alice'); assert.equal(alice.pronouns, 'she/her'); assert.equal(alice.voice, 'af_heart'); assert.equal(alice.speed, 1.08); assert.deepEqual(alice.colors, ['#3d7dff', '#5cf0ff', '#1a2fd9']);
+  assert.equal(alice.name, 'Alice'); assert.equal(alice.pronouns, 'she/her'); assert.equal(alice.voice, 'savannah'); assert.equal(alice.speed, 1.08); assert.deepEqual(alice.colors, ['#3d7dff', '#5cf0ff', '#1a2fd9']);
   assert.match(alice.personality, /tsundere/); assert.match(alice.rules, /the act drops/); assert.match(alice.style, /jab/);
   assert.match(alice.reactions.rival, /jealous/); assert.match(alice.closeness.close, /clingiest/); assert.match(alice.examples, /Cats or dogs/);
   assert.equal(alice.greetings.first.length, 1); assert.equal(alice.greetings.away.length, 2); assert.equal(alice.greetings.default.length, 3);
@@ -18,7 +18,7 @@ test('reads the shipped cards', () => {
 
 test('format: front matter, headings in any order, synonyms, prose before the first heading', () => {
   const c = parseCard(`---\nName: "Mr Wick"\nVoice: bm_george\nspeed: 0.95\n---\nA quiet man.\n\n## How he talks\n- Short sentences.\n\n# Backstory\nRetired.\n\n# Hello\n- Good evening.\n- night: It is late.\n\n# Cues\n- leaving: Nod.\n- shrug\n`);
-  assert.equal(c.name, 'Mr Wick'); assert.equal(c.voice, 'bm_george'); assert.equal(c.speed, .95); assert.equal(c.pronouns, 'they/them');
+  assert.equal(c.name, 'Mr Wick'); assert.equal(c.voice, 'rupert'); assert.equal(c.speed, .95); assert.equal(c.pronouns, 'they/them');
   assert.equal(c.personality, 'A quiet man.'); assert.equal(c.style, '- Short sentences.'); assert.deepEqual(c.extras, [['Backstory', 'Retired.']]);
   assert.deepEqual(c.greetings, { default: ['Good evening.'], night: ['It is late.'] }); assert.deepEqual(c.reactions, { leaving: 'Nod.' }); assert.deepEqual(c.strayReactions, ['shrug']);
   const v = validate(c); assert.deepEqual(v.errors, []); assert.ok(v.warnings.some((w) => /Reactions need a key/.test(w)));
@@ -30,7 +30,7 @@ test('validation catches the real mistakes and falls back for the rest', () => {
   assert.ok(validate(parseCard('---\nname: Bob\n---\n')).errors.some((e) => /some words/.test(e)));
   const odd = parseCard(`---\nname: Zed\nvoice: robot9000\nspeed: 3\npronouns: it\n---\n# Personality\n${'A robot. '.repeat(20)}`), v = validate(odd);
   assert.deepEqual(v.errors, []); assert.equal(v.warnings.length, 3);
-  const s = settle(odd); assert.equal(s.voice, 'af_heart'); assert.equal(s.speed, 1.05); assert.equal(s.pronouns, 'they/them');
+  const s = settle(odd); assert.equal(s.voice, 'savannah'); assert.equal(s.speed, 1.05); assert.equal(s.pronouns, 'they/them');
   assert.ok(validate(parseCard(`---\nname: Big\n---\n# Personality\n${'x'.repeat(9500)}`)).errors.some((e) => /characters/.test(e)));
 });
 
@@ -57,12 +57,12 @@ test('prompt, cues and greetings come from the card', () => {
 test('imports SillyTavern cards (v2 JSON and a PNG with the card inside)', () => {
   const v2 = { spec: 'chara_card_v2', spec_version: '2.0', data: { name: 'Mira', description: '{{char}} is a ship\'s navigator. She is calm and precise, and she likes {{user}}.', personality: 'calm, precise', scenario: 'A long voyage.', first_mes: 'Welcome aboard, {{user}}.\nMind the step.', mes_example: '<START>\n{{user}}: Where are we?\n{{char}}: Three days out. Why, bored already?', system_prompt: 'Stay in character.', alternate_greetings: ['Oh, it is you again.'], tags: ['sci-fi', 'calm'] } };
   const c = fromCharacterCard(v2);
-  assert.equal(c.name, 'Mira'); assert.equal(c.pronouns, 'she/her'); assert.equal(c.voice, 'af_heart'); assert.equal(c.tags, 'sci-fi, calm');
+  assert.equal(c.name, 'Mira'); assert.equal(c.pronouns, 'she/her'); assert.equal(c.voice, 'savannah'); assert.equal(c.tags, 'sci-fi, calm');
   assert.match(c.personality, /^Mira is a ship's navigator\. She is calm and precise, and she likes the user\./); assert.match(c.personality, /Personality: calm, precise/); assert.match(c.personality, /Scenario: A long voyage\./);
   assert.equal(c.examples, 'User: Where are we?\nMira: Three days out. Why, bored already?'); assert.equal(c.rules, 'Stay in character.');
   assert.deepEqual(c.greetings, { default: ['Welcome aboard, the user. Mind the step.', 'Oh, it is you again.'], first: ['Welcome aboard, the user. Mind the step.'] });
   const md = toMarkdown(c), back = parseCard(md); assert.equal(back.name, 'Mira'); assert.deepEqual(validate(back).errors, []); assert.match(systemPrompt(back), /You are Mira/);
-  assert.equal(fromCharacterCard({ name: 'Old', description: 'He is old.', first_mes: 'Hm.' }).voice, 'am_michael');      // v1 flat card, male guess
+  assert.equal(fromCharacterCard({ name: 'Old', description: 'He is old.', first_mes: 'Hm.' }).voice, 'wyatt');      // v1 flat card, male guess
   assert.throws(() => fromCharacterCard({ spec: 'chara_card_v2', data: {} }), /not a character card/);
   // a minimal PNG: signature, IHDR, a tEXt chunk "chara" with base64 JSON, IEND (CRCs are not checked)
   const chunk = (type, data) => { const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, data.length); return [...len, ...type.split('').map((ch) => ch.charCodeAt(0)), ...data, 0, 0, 0, 0]; };

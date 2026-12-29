@@ -1,7 +1,6 @@
 node_modules/
 models/
 public/ort/
-public/ort-voice/
 public/vad/
 public/js/
 public/fonts/
