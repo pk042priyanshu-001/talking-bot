@@ -69,7 +69,7 @@ export async function convert(q) {
 export async function open(url) {
   if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error('only http(s) links can be opened');
   const { spawn } = await import('node:child_process');
-  const cmd = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  const cmd = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', new URL(url).href]] : ['xdg-open', [url]];
   await new Promise((ok, no) => { const c = spawn(cmd[0], cmd[1], { stdio: 'ignore', detached: true }); c.on('error', no); c.on('exit', (code) => (code ? no(new Error(`exit ${code}`)) : ok())); c.unref(); });
   return { opened: url };
 }
